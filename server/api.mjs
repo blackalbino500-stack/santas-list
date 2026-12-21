@@ -31,6 +31,44 @@ function jsonResponse(response, status, body) {
 }
 
 async function readJsonBody(request) {
+  const declaredSize = Number(request.headers?.['content-length'])
+  if (Number.isFinite(declaredSize) && declaredSize > MAX_REQUEST_BYTES) {
+    const error = new Error('Request body is too large')
+    error.status = 413
+    throw error
+  }
+
+  if (request.body !== undefined) {
+    let body = request.body
+    if (Buffer.isBuffer(body)) body = body.toString('utf8')
+    if (typeof body === 'string') {
+      if (Buffer.byteLength(body) > MAX_REQUEST_BYTES) {
+        const error = new Error('Request body is too large')
+        error.status = 413
+        throw error
+      }
+      try {
+        return JSON.parse(body)
+      } catch {
+        const error = new Error('Request body must be valid JSON')
+        error.status = 400
+        throw error
+      }
+    }
+
+    if (body && typeof body === 'object') {
+      if (Buffer.byteLength(JSON.stringify(body)) > MAX_REQUEST_BYTES) {
+        const error = new Error('Request body is too large')
+        error.status = 413
+        throw error
+      }
+      return body
+    }
+    const error = new Error('Request body must be valid JSON')
+    error.status = 400
+    throw error
+  }
+
   const chunks = []
   let size = 0
   for await (const chunk of request) {

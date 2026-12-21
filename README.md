@@ -25,6 +25,17 @@ npm start
 
 The server listens on port `3000` by default; set `PORT` to change it. Configure the production host to run Node and provide `HELIUS_API_KEY`. Without the key, wallet analysis responds with a clear configuration error.
 
+## Deploying to Vercel
+
+The repository includes `vercel.json` for the Vite production build and an `api/analyze.mjs` serverless function. Vercel automatically maps it to `POST /api/analyze`; it runs on Node.js 22 and reuses the same server-only Helius handler used by Vite development and the standalone Node server.
+
+1. Import this GitHub repository into Vercel and keep the project root at the repository root.
+2. Use the Vite framework preset, build command `npm run build`, and output directory `dist` (these are also set in `vercel.json`).
+3. In **Project Settings → Environment Variables**, add `HELIUS_API_KEY` with your Helius API key. Do not name it `VITE_HELIUS_API_KEY` or otherwise expose it to the browser. Enable it for each environment you intend to use: Production, Preview, and/or Development.
+4. Deploy or redeploy after saving the environment variable. Vercel does not make newly added variables available to deployments that are already built.
+
+No Vercel add-on or paid service is required by this application. Helius service availability and any limits on your Helius API key are separate from Vercel configuration. This repository is prepared for deployment; it has not been deployed from this development session.
+
 ## Checks
 
 ```sh

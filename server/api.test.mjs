@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Readable } from 'node:stream'
 import { createApiMiddleware, isValidSolanaAddress } from './api.mjs'
+import { createVercelHandler } from '../api/analyze.mjs'
 
 const VALID_ADDRESS = 'So11111111111111111111111111111111111111112'
 
@@ -10,6 +11,15 @@ function makeRequest(body, { method = 'POST', url = '/api/analyze' } = {}) {
   const request = Readable.from(source ? [Buffer.from(source)] : [])
   request.method = method
   request.url = url
+  return request
+}
+
+function makeVercelRequest(body, { method = 'POST', url = '/api/analyze' } = {}) {
+  const request = new Readable({ read() {} })
+  request.method = method
+  request.url = url
+  request.body = body
+  request.headers = { 'content-type': 'application/json' }
   return request
 }
 
@@ -158,5 +168,39 @@ test('rejects malformed JSON and unsupported methods', async (context) => {
     await createApiMiddleware()(makeRequest({}, { method: 'GET' }), response, () => {})
     assert.equal(response.status, 405)
     assert.equal(response.headers.allow, 'POST')
+  })
+})
+
+test('Vercel serverless handler supports parsed request bodies and server-side Helius configuration', async (context) => {
+  await context.test('parsed JSON request body', async () => {
+    const handler = createVercelHandler({
+      apiKey: 'server-only-key',
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => [{ type: 'SWAP', timestamp: 1_700_000_000 }],
+      }),
+    })
+    const response = makeResponse()
+    await handler(makeVercelRequest({ address: VALID_ADDRESS }), response)
+
+    assert.equal(response.status, 200)
+    assert.equal(response.json().personality.name, 'The Sleigh Swap Navigator')
+  })
+
+  await context.test('missing environment variable', async () => {
+    const handler = createVercelHandler({ apiKey: '' })
+    const response = makeResponse()
+    await handler(makeVercelRequest({ address: VALID_ADDRESS }), response)
+    assert.equal(response.status, 503)
+    assert.equal(response.json().error.code, 'service_not_configured')
+  })
+
+  await context.test('unknown route', async () => {
+    const handler = createVercelHandler()
+    const response = makeResponse()
+    await handler(makeVercelRequest({}, { url: '/api/other' }), response)
+    assert.equal(response.status, 404)
+    assert.equal(response.json().error.code, 'not_found')
   })
 })
