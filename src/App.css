@@ -47,30 +47,11 @@
   height: 24px;
 }
 
-.connect-button {
-  height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 0 17px;
-  border: 1.5px solid var(--green);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--green);
-  font-weight: 800;
-  font-size: 12px;
-  letter-spacing: .04em;
-  transition: .2s ease;
-}
-
-.connect-button svg {
-  width: 17px;
-  height: 17px;
-}
-
-.connect-button:hover {
-  background: var(--green);
-  color: white;
+.header-note {
+  color: #718078;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: .14em;
 }
 
 .hero-section {
@@ -127,6 +108,14 @@ h1 em {
   font-size: 17px;
   line-height: 1.65;
   color: #4c5a54;
+}
+
+.disclaimer {
+  max-width: 610px;
+  margin: 13px 0 0;
+  color: #718078;
+  font-size: 10px;
+  line-height: 1.55;
 }
 
 .wallet-form label {
@@ -196,6 +185,13 @@ h1 em {
 .check-button:disabled {
   cursor: not-allowed;
   opacity: .48;
+}
+
+.error-message {
+  margin: 10px 0 0;
+  color: var(--red);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .hero-art {
@@ -399,6 +395,48 @@ h1 em {
   transform: rotate(-1deg);
 }
 
+.loading-card {
+  width: 72%;
+  min-height: 200px;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: var(--paper);
+  border: 1.5px solid var(--green);
+  box-shadow: 10px 12px 0 rgba(23,55,46,.1);
+  text-align: center;
+  transform: rotate(1deg);
+}
+
+.loading-card strong {
+  font-size: 10px;
+  letter-spacing: .14em;
+}
+
+.loading-card > span:last-child {
+  color: #718078;
+  font-family: Georgia, serif;
+  font-size: 13px;
+}
+
+.loader {
+  width: 32px;
+  height: 32px;
+  border: 2px solid rgba(23,55,46,.18);
+  border-top-color: var(--red);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
 .stamp.small {
   width: 112px;
   height: 112px;
@@ -410,11 +448,23 @@ h1 em {
   font-size: 19px;
 }
 
+.stamp.small.unknown {
+  border-color: #718078;
+  color: #718078;
+}
+
 .wallet-id {
   margin: 7px 0 8px;
   font-family: ui-monospace, monospace;
   font-size: 10px;
   color: #7a807a;
+}
+
+.score-explanation {
+  margin: -1px 0 4px;
+  color: #718078;
+  font-size: 7px;
+  line-height: 1.35;
 }
 
 .result-card h2 {
@@ -448,8 +498,40 @@ h1 em {
   font-weight: 800;
 }
 
+.result-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 9px;
+  color: #718078;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.result-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.result-actions button {
+  padding: 6px 8px;
+  border: 1px solid var(--green);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--green);
+  font-size: 8px;
+  font-weight: 900;
+}
+
+.result-actions button:hover {
+  background: var(--green);
+  color: var(--paper);
+}
+
 .again-button {
-  margin-top: auto;
+  margin-top: 8px;
   margin-bottom: 2px;
   border: 0;
   background: none;
@@ -458,6 +540,12 @@ h1 em {
   font-weight: 900;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.share-message {
+  margin: 4px 0 0;
+  color: #718078;
+  font-size: 8px;
 }
 
 .footer {
@@ -522,6 +610,10 @@ h1 em {
     width: min(520px, 100%);
     margin: 0 auto;
   }
+
+  .loading-card {
+    width: min(390px, 78%);
+  }
 }
 
 @media (max-width: 560px) {
@@ -538,14 +630,10 @@ h1 em {
     height: 34px;
   }
 
-  .connect-button {
-    width: 44px;
-    padding: 0;
-    justify-content: center;
-  }
-
-  .connect-button span {
-    display: none;
+  .header-note {
+    max-width: 120px;
+    text-align: right;
+    font-size: 8px;
   }
 
   .hero-section {
@@ -587,7 +675,8 @@ h1 em {
   }
 
   .archive-card,
-  .result-card {
+  .result-card,
+  .loading-card {
     width: 78%;
   }
 
@@ -606,5 +695,10 @@ h1 em {
 
   .footer-snow {
     margin: 0 auto;
+  }
+
+  .footer-snow {
+    font-size: 7px;
+    letter-spacing: .08em;
   }
 }
