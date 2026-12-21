@@ -29,6 +29,7 @@ const result = {
     traits: ['2 NFT-tagged transactions observed'],
   },
   confidence: { level: 'moderate', percent: 63, reason: 'Limited recent sample.' },
+  dataCoverage: { sampleLimit: 100, sampleCapacityPercent: 5 },
   metrics: {
     analyzedTransactions: 5,
     swapTransactions: 1,
@@ -41,20 +42,71 @@ const result = {
 test('generates branded card content with score, rationale, activity, Rudy, and website URL', () => {
   const svg = createVerdictSvg(result, 'https://santas-list.example@')
 
-  assert.match(svg, /SANTA’S LIST/)
+  assert.match(svg, /SANTA'S LIST/)
   assert.match(svg, /The Digital Collector/)
   assert.match(svg, /74/)
   assert.match(svg, /Two NFT-tagged transactions appeared/)
-  assert.match(svg, /class="metric-label">NFT</)
-  assert.match(svg, /class="metric-value">2</)
-  assert.match(svg, /class="metric-value">5\/100</)
+  assert.match(svg, /class="activity-label">NFT</)
+  assert.match(svg, /class="activity-value">2</)
+  assert.match(svg, /class="activity-value">5 \/ 100</)
   assert.match(svg, /class="rudy-label">RUDY</)
   assert.match(svg, /https:\/\/santas-list\.example/)
   assert.doesNotMatch(svg, /santas-list\.example@/)
-  assert.match(svg, /TRANSFERS NEVER REDUCE YOUR SCORE/)
+  assert.match(svg, /Transfers are shown for context\. They never reduce the score\./)
   assert.match(svg, /class="tile-value">\+50</)
   assert.match(svg, /width="1200" height="630"/)
   assert.match(svg, /image|<svg/)
+})
+
+test('uses the production website by default and preserves actual dynamic values', () => {
+  const svg = createVerdictSvg(result)
+  assert.match(svg, /https:\/\/santas-list-delta\.vercel\.app/)
+  assert.match(svg, /class="score">?/)
+  assert.match(svg, />74</)
+  assert.match(svg, /class="activity-value">1</)
+  assert.match(svg, /class="activity-value">2</)
+  assert.match(svg, /class="confidence-percent">63%/)
+  assert.match(svg, /5% of sample limit/)
+})
+
+test('wraps long personality titles and subtitles without clipping their source text', () => {
+  const longName = 'The Extraordinarily Festive Blockchain Holiday Archivist'
+  const longSubtitle = 'A patient collector of on-chain winter treasures'
+  const svg = createVerdictSvg({
+    ...result,
+    personality: { ...result.personality, name: longName, label: longSubtitle },
+  })
+
+  assert.match(svg, /The Extraordinarily Festive/)
+  assert.match(svg, /Blockchain Holiday Archivist/)
+  assert.match(svg, /A patient collector of on-chain winter treasures/)
+  assert.match(svg, /font-size:36px/)
+})
+
+test('represents unavailable metrics, score parts, coverage, and confidence as unknown', () => {
+  const sparse = {
+    ...result,
+    score: null,
+    scoreBreakdown: null,
+    confidence: { level: 'limited', percent: null, reason: 'No recognized transactions.' },
+    dataCoverage: { sampleLimit: null, sampleCapacityPercent: null },
+    sampleLimit: null,
+    metrics: {
+      analyzedTransactions: 0,
+      swapTransactions: null,
+      nftTransactions: undefined,
+      stakingTransactions: 0,
+      transferTransactions: null,
+    },
+  }
+  const svg = createVerdictSvg(sparse)
+
+  assert.match(svg, /class="score">-</)
+  assert.match(svg, /Sample coverage unavailable/)
+  assert.match(svg, /Score breakdown unavailable/)
+  assert.match(svg, /class="activity-value">-</)
+  assert.match(svg, /class="activity-value">0</)
+  assert.match(svg, /class="confidence-percent">-</)
 })
 
 test('escapes external and transaction-derived text before embedding it in the card', () => {
@@ -71,6 +123,7 @@ test('escapes external and transaction-derived text before embedding it in the c
 
 test('renders SVG artwork as a portable PNG blob and revokes temporary SVG URLs', async () => {
   let drawnImage
+  let fontReady = false
   const revoked = []
   const fakeCanvas = {
     width: 0,
@@ -79,15 +132,19 @@ test('renders SVG artwork as a portable PNG blob and revokes temporary SVG URLs'
     toBlob: (callback, type) => callback(new Blob(['png-bytes'], { type })),
   }
   const png = await renderVerdictPng(result, {
+    documentRef: {
+      fonts: { ready: Promise.resolve().then(() => { fontReady = true }) },
+      createElement: () => fakeCanvas,
+    },
     urlApi: {
       createObjectURL: (blob) => {
+        assert.equal(fontReady, true)
         assert.match(blob.type, /image\/svg\+xml/)
         return 'blob:svg'
       },
       revokeObjectURL: (url) => revoked.push(url),
     },
     imageFactory: () => ({ src: '', decode: async () => {} }),
-    documentRef: { createElement: () => fakeCanvas },
   })
 
   assert.equal(png.type, 'image/png')
