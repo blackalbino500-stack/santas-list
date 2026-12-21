@@ -10,6 +10,7 @@ import {
 
 const result = {
   wallet: 'So111...11112',
+  sampleLimit: 100,
   score: 74,
   scoreBreakdown: {
     neutralStartingPoints: 50,
@@ -38,16 +39,21 @@ const result = {
 }
 
 test('generates branded card content with score, rationale, activity, Rudy, and website URL', () => {
-  const svg = createVerdictSvg(result, 'https://santas-list.example')
+  const svg = createVerdictSvg(result, 'https://santas-list.example@')
 
   assert.match(svg, /SANTA’S LIST/)
   assert.match(svg, /The Digital Collector/)
   assert.match(svg, /74/)
   assert.match(svg, /Two NFT-tagged transactions appeared/)
-  assert.match(svg, /2 NFT-tagged transactions/)
-  assert.match(svg, /5 transactions in the recent sample/)
-  assert.match(svg, /RUDY|translate\(1010 235\)/)
+  assert.match(svg, /class="metric-label">NFT</)
+  assert.match(svg, /class="metric-value">2</)
+  assert.match(svg, /class="metric-value">5\/100</)
+  assert.match(svg, /class="rudy-label">RUDY</)
   assert.match(svg, /https:\/\/santas-list\.example/)
+  assert.doesNotMatch(svg, /santas-list\.example@/)
+  assert.match(svg, /TRANSFERS NEVER REDUCE YOUR SCORE/)
+  assert.match(svg, /class="tile-value">\+50</)
+  assert.match(svg, /width="1200" height="630"/)
   assert.match(svg, /image|<svg/)
 })
 
