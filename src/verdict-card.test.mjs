@@ -46,27 +46,66 @@ test('generates branded card content with score, rationale, activity, Rudy, and 
   assert.match(svg, /The Digital Collector/)
   assert.match(svg, /74/)
   assert.match(svg, /Two NFT-tagged transactions appeared/)
-  assert.match(svg, /class="activity-label">NFT</)
+  assert.match(svg, /class="activity-label">NFTS</)
   assert.match(svg, /class="activity-value">2</)
-  assert.match(svg, /class="activity-value">5 \/ 100</)
-  assert.match(svg, /class="rudy-label">RUDY</)
-  assert.match(svg, /https:\/\/santas-list\.example/)
+  assert.match(svg, /RECENT SAMPLE  5 \/ 100/)
+  assert.match(svg, /santas-list\.example/)
   assert.doesNotMatch(svg, /santas-list\.example@/)
-  assert.match(svg, /Transfers are shown for context\. They never reduce the score\./)
-  assert.match(svg, /class="tile-value">\+50</)
+  assert.match(svg, /class="score-breakdown">BASE \+50/)
+  assert.match(svg, /class="footer-wallet">WALLET  So111\.\.\.11112</)
+  assert.match(svg, /class="footer-disclaimer">ENTERTAINMENT ONLY - NOT FINANCIAL OR SECURITY ADVICE</)
   assert.match(svg, /width="1200" height="630"/)
   assert.match(svg, /image|<svg/)
 })
 
 test('uses the production website by default and preserves actual dynamic values', () => {
   const svg = createVerdictSvg(result)
-  assert.match(svg, /https:\/\/santas-list-delta\.vercel\.app/)
+  assert.match(svg, /santas-list-delta\.vercel\.app/)
   assert.match(svg, /class="score">?/)
   assert.match(svg, />74</)
   assert.match(svg, /class="activity-value">1</)
   assert.match(svg, /class="activity-value">2</)
   assert.match(svg, /class="confidence-percent">63%/)
-  assert.match(svg, /5% of sample limit/)
+  assert.match(svg, /RECENT SAMPLE  5 \/ 100  \|  5%/)
+
+  const fullWallet = 'So11111111111111111111111111111111111111112'
+  const fullWalletSvg = createVerdictSvg({ ...result, wallet: fullWallet })
+  assert.match(fullWalletSvg, /class="footer-wallet">WALLET  So11\.\.\.1112</)
+  assert.doesNotMatch(fullWalletSvg, new RegExp(fullWallet))
+})
+
+test('renders four distinct dynamic activity blocks and Rudy in a Santa hat', () => {
+  const svg = createVerdictSvg(result)
+
+  assert.equal((svg.match(/class="activity-label"/g) ?? []).length, 4)
+  assert.match(svg, /class="activity-label">SWAPS</)
+  assert.match(svg, /class="activity-label">NFTS</)
+  assert.match(svg, /class="activity-label">STAKING</)
+  assert.match(svg, /class="activity-label">TRANSFERS</)
+  assert.match(svg, /class="activity-value">1</)
+  assert.match(svg, /class="activity-value">2</)
+  assert.match(svg, /class="activity-value">0</)
+  assert.match(svg, /fill="#A52A32" stroke="#123B2C" stroke-width="4" stroke-linejoin="round"/)
+  assert.match(svg, /circle cx="21" cy="-108" r="9"/)
+  assert.match(svg, /M-13 40 Q0 53 13 40/)
+  assert.equal((svg.match(/fill="#D6A84D" stroke="#123B2C" stroke-width="3"/g) ?? []).length, 2)
+})
+
+test('keeps the Cheer Score label and explanation in separate layout regions', () => {
+  const longExplanation = 'Two NFT-tagged transactions appeared, along with a broad sample of other observed transactions. '.repeat(3)
+  const svg = createVerdictSvg({
+    ...result,
+    personality: { ...result.personality, reason: longExplanation },
+  })
+
+  assert.match(svg, /<text x="155" y="326"[^>]+class="score">/)
+  assert.match(svg, /<text x="155" y="362"[^>]+class="score-caption">CHEER SCORE/)
+  assert.match(svg, /<rect x="76" y="531" width="1048" height="43"/)
+  assert.match(svg, /<text x="205" y="548"[^>]+class="reason">/)
+  assert.match(svg, /<text x="205" y="562"[^>]+class="reason">/)
+  assert.match(svg, /<path d="M58 578H1142"/)
+  assert.match(svg, /<text x="600" y="591"[^>]+class="website">/)
+  assert.match(svg, /<text x="76" y="591"[^>]+class="footer-wallet">/)
 })
 
 test('wraps long personality titles and subtitles without clipping their source text', () => {
@@ -81,6 +120,9 @@ test('wraps long personality titles and subtitles without clipping their source 
   assert.match(svg, /Blockchain Holiday Archivist/)
   assert.match(svg, /A patient collector of on-chain winter treasures/)
   assert.match(svg, /font-size:36px/)
+  assert.match(svg, /<text x="78" y="145"[^>]+class="personality-title">The Extraordinarily Festive/)
+  assert.match(svg, /<text x="78" y="186"[^>]+class="personality-title">Blockchain Holiday Archivist/)
+  assert.match(svg, /<text x="79" y="229"[^>]+class="subtitle">/)
 })
 
 test('represents unavailable metrics, score parts, coverage, and confidence as unknown', () => {
@@ -102,11 +144,23 @@ test('represents unavailable metrics, score parts, coverage, and confidence as u
   const svg = createVerdictSvg(sparse)
 
   assert.match(svg, /class="score">-</)
-  assert.match(svg, /Sample coverage unavailable/)
-  assert.match(svg, /Score breakdown unavailable/)
+  assert.match(svg, /RECENT SAMPLE  0 \/ -/)
+  assert.match(svg, /class="score-breakdown">Score breakdown unavailable/)
   assert.match(svg, /class="activity-value">-</)
   assert.match(svg, /class="activity-value">0</)
   assert.match(svg, /class="confidence-percent">-</)
+  assert.match(svg, /class="footer-wallet">WALLET  So111\.\.\.11112</)
+})
+
+test('uses transaction coverage values from available response fields', () => {
+  const coverageOnly = {
+    ...result,
+    dataCoverage: { ...result.dataCoverage, analyzedTransactions: 7, sampleLimit: 40, sampleCapacityPercent: 17 },
+    metrics: { ...result.metrics, analyzedTransactions: undefined, sampleLimit: undefined, sampleCapacityPercent: undefined },
+  }
+  const svg = createVerdictSvg(coverageOnly)
+
+  assert.match(svg, /RECENT SAMPLE  7 \/ 40  \|  17%/)
 })
 
 test('escapes external and transaction-derived text before embedding it in the card', () => {

@@ -59,14 +59,20 @@ function textLines(lines, { x, y, lineHeight, className, anchor = 'start' }) {
 }
 
 function createRudySvg() {
-  return `<g transform="translate(1018 309) scale(1.38)">
+  return `<g transform="translate(1018 278) scale(1.34)">
     <path d="M-25 -60 Q-58 -100 -72 -72 M-48 -83 L-68 -98 M-53 -78 L-79 -80 M25 -60 Q58 -100 72 -72 M48 -83 L68 -98 M53 -78 L79 -80" fill="none" stroke="#123B2C" stroke-width="9" stroke-linecap="round"/>
     <path d="M-67 -24 Q-98 -50 -104 -29 Q-98 -4 -69 1 M67 -24 Q98 -50 104 -29 Q98 -4 69 1" fill="#B98456" stroke="#123B2C" stroke-width="4"/>
     <ellipse cx="0" cy="0" rx="72" ry="78" fill="#B98456" stroke="#123B2C" stroke-width="5"/>
+    <path d="M-41 -62 Q-30 -105 10 -112 Q27 -108 39 -67 Q2 -78 -41 -62Z" fill="#A52A32" stroke="#123B2C" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M-44 -62 Q-1 -78 42 -66 L44 -53 Q-2 -67 -40 -50Z" fill="#FFF9EC" stroke="#123B2C" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="21" cy="-108" r="9" fill="#FFF9EC" stroke="#123B2C" stroke-width="3"/>
+    <path d="M-38 -27 Q-25 -36 -13 -27 M13 -27 Q25 -36 38 -27" fill="none" stroke="#623C2A" stroke-width="4" stroke-linecap="round"/>
     <ellipse cx="-25" cy="-7" rx="7" ry="10" fill="#202522"/><ellipse cx="25" cy="-7" rx="7" ry="10" fill="#202522"/>
     <ellipse cx="0" cy="32" rx="43" ry="29" fill="#F8EBD5" stroke="#123B2C" stroke-width="4"/>
     <circle cx="0" cy="14" r="13" fill="#A52A32" stroke="#123B2C" stroke-width="3"/>
+    <path d="M-13 40 Q0 53 13 40" fill="none" stroke="#623C2A" stroke-width="3" stroke-linecap="round"/>
     <path d="M-65 56 Q0 83 65 56 L56 78 Q0 101 -56 78Z" fill="#A52A32" stroke="#123B2C" stroke-width="4"/>
+    <path d="M-50 67 L-29 70 L-33 91 L-53 86Z" fill="#D6A84D" stroke="#123B2C" stroke-width="3"/>
     <path d="M28 66 L50 65 L46 88 L25 82Z" fill="#D6A84D" stroke="#123B2C" stroke-width="3"/>
   </g>`
 }
@@ -75,13 +81,19 @@ function metricValue(metrics, key) {
   return displayValue(metrics?.[key])
 }
 
+function shortenWallet(wallet) {
+  const value = String(wallet ?? '')
+  if (!value) return '-'
+  if (value.length <= 18 || value.includes('...')) return value
+  return `${value.slice(0, 4)}...${value.slice(-4)}`
+}
+
 export function createVerdictSvg(result, websiteUrl = WEBSITE_URL) {
   const titleLines = wrapText(result.personality.name, 30, 2)
   const titleFontSize = titleLines.length > 1 ? 36 : 43
-  const titleY = 157
+  const titleY = 145
   const subtitleY = titleY + titleLines.length * (titleFontSize + 5) + 2
   const subtitleLines = wrapText(result.personality.label, 62, 1)
-  const reasonY = subtitleY + 32
   const titleSvg = textLines(titleLines, {
     x: 78,
     y: titleY,
@@ -94,10 +106,10 @@ export function createVerdictSvg(result, websiteUrl = WEBSITE_URL) {
     lineHeight: 20,
     className: 'subtitle',
   })
-  const reasonSvg = textLines(wrapText(result.personality.reason, 83, 2), {
-    x: 78,
-    y: reasonY,
-    lineHeight: 18,
+  const reasonSvg = textLines(wrapText(result.personality.reason, 123, 2), {
+    x: 205,
+    y: 548,
+    lineHeight: 14,
     className: 'reason',
   })
   const url = escapeXml(normalizeWebsiteUrl(websiteUrl || WEBSITE_URL))
@@ -105,7 +117,7 @@ export function createVerdictSvg(result, websiteUrl = WEBSITE_URL) {
   const coverage = result.dataCoverage ?? {}
   const score = displayValue(result.score)
   const scoreArc = typeof result.score === 'number'
-    ? (Math.min(100, Math.max(0, result.score)) / 100) * 552.9
+    ? (Math.min(100, Math.max(0, result.score)) / 100) * 471.2
     : 0
   const confidencePercent = result.confidence?.percent === null || result.confidence?.percent === undefined
     ? '-'
@@ -120,94 +132,91 @@ export function createVerdictSvg(result, websiteUrl = WEBSITE_URL) {
       ['VARIETY', result.scoreBreakdown.categoryVariety],
     ]
     : []
-  const scoreTiles = scoreParts.map(([label, points], index) => {
-    const x = 76 + index * 105
-    return `<g>
-      <rect x="${x}" y="514" width="96" height="43" rx="6" fill="#F8EBD5" stroke="#D6A84D" stroke-width="1.5"/>
-      <text x="${x + 48}" y="530" text-anchor="middle" class="tile-label">${label}</text>
-      <text x="${x + 48}" y="548" text-anchor="middle" class="tile-value">${points === null || points === undefined ? '-' : `+${points}`}</text>
-    </g>`
-  }).join('')
+  const scoreBreakdownText = scoreParts.length
+    ? scoreParts
+      .map(([label, points]) => `${label} ${points === null || points === undefined ? '-' : `+${points}`}`)
+      .join('  |  ')
+    : 'Score breakdown unavailable'
   const metricItems = [
-    ['SAMPLE', `${displayValue(metrics.analyzedTransactions)} / ${displayValue(coverage.sampleLimit ?? result.sampleLimit)}`],
-    ['SWAPS', metricValue(metrics, 'swapTransactions')],
-    ['NFT', metricValue(metrics, 'nftTransactions')],
-    ['STAKE', metricValue(metrics, 'stakingTransactions')],
-    ['TRANSFER', metricValue(metrics, 'transferTransactions')],
+    ['SWAPS', metricValue(metrics, 'swapTransactions'), 'SWAP TRANSACTIONS'],
+    ['NFTS', metricValue(metrics, 'nftTransactions'), 'NFT TRANSACTIONS'],
+    ['STAKING', metricValue(metrics, 'stakingTransactions'), 'STAKING EVENTS'],
+    ['TRANSFERS', metricValue(metrics, 'transferTransactions'), 'TRANSFER EVENTS'],
   ]
-  const activityItems = metricItems.map(([label, value], index) => {
-    const x = 325 + index * 96
+  const accentColors = ['#123B2C', '#A52A32', '#D6A84D', '#123B2C']
+  const activityItems = metricItems.map(([label, value, detail], index) => {
+    const x = 76 + index * 264
+    const accent = accentColors[index]
     return `<g>
-      <text x="${x}" y="367" class="activity-label">${label}</text>
-      <text x="${x}" y="391" class="activity-value">${escapeXml(value)}</text>
+      <rect x="${x}" y="436" width="250" height="84" rx="10" fill="#FFF9EC" stroke="#D6A84D" stroke-opacity=".62" stroke-width="1.2"/>
+      <path d="M${x + 18} 437H${x + 232}" stroke="${accent}" stroke-width="3" stroke-linecap="round"/>
+      <text x="${x + 20}" y="459" class="activity-label">${label}</text>
+      <text x="${x + 20}" y="494" class="activity-value">${escapeXml(value)}</text>
+      <text x="${x + 84}" y="493" class="activity-detail">${detail}</text>
     </g>`
   }).join('')
-  const sampleCoverageLabel = coverage.sampleCapacityPercent === null || coverage.sampleCapacityPercent === undefined
-    ? 'Sample coverage unavailable'
-    : `${displayValue(coverage.sampleCapacityPercent)}% of sample limit`
+  const sampleSize = `${displayValue(metrics.analyzedTransactions ?? coverage.analyzedTransactions)} / ${displayValue(coverage.sampleLimit ?? metrics.sampleLimit ?? result.sampleLimit)}`
+  const sampleCapacityPercent = coverage.sampleCapacityPercent ?? metrics.sampleCapacityPercent
+  const sampleCoverage = sampleCapacityPercent === null || sampleCapacityPercent === undefined
+    ? ''
+    : `  |  ${displayValue(sampleCapacityPercent)}%`
   const confidenceValue = typeof result.confidence?.percent === 'number'
-    ? Math.min(100, Math.max(0, result.confidence.percent)) * 4.86
+    ? Math.min(100, Math.max(0, result.confidence.percent)) * 5.2
     : 0
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">
     <rect width="${WIDTH}" height="${HEIGHT}" fill="#F8EBD5"/>
     <rect x="20" y="18" width="1160" height="594" rx="17" fill="#FBF3E4" stroke="#123B2C" stroke-width="2"/>
     <rect x="34" y="32" width="1132" height="566" rx="11" fill="none" stroke="#D6A84D" stroke-width="1.5"/>
-    <path d="M58 111H1142" stroke="#123B2C" stroke-opacity=".18"/>
-    <path d="M846 130V474" stroke="#123B2C" stroke-opacity=".16"/>
+    <path d="M58 107H1142" stroke="#123B2C" stroke-opacity=".18"/>
     <g transform="translate(76 69)" fill="none" stroke="#D6A84D" stroke-width="2" stroke-linecap="round">
       <path d="M0 -12V12M-10 -6L10 6M10 -6L-10 6M0 -8L-3 -5M0 -8L3 -5M0 8L-3 5M0 8L3 5"/>
     </g>
     <text x="98" y="68" class="brand">SANTA'S LIST</text>
-    <text x="99" y="91" class="tagline">SANTA KNOWS WHAT YOU DID ON SOLANA.</text>
+    <text x="99" y="91" class="tagline">NORTH POLE ARCHIVES  |  ON-CHAIN VERDICT</text>
     ${titleSvg}
     ${subtitleSvg}
-    ${reasonSvg}
     ${createRudySvg()}
-    <text x="1018" y="464" text-anchor="middle" class="rudy-label">RUDY</text>
-    <circle cx="174" cy="389" r="91" fill="#FFF9EC" stroke="#D6A84D" stroke-width="12"/>
-    <circle cx="174" cy="389" r="91" fill="none" stroke="#123B2C" stroke-width="9" stroke-dasharray="${scoreArc} 571.8" stroke-linecap="round" transform="rotate(-90 174 389)"/>
-    <circle cx="174" cy="389" r="75" fill="none" stroke="#D6A84D" stroke-opacity=".28" stroke-width="1.5"/>
-    <text x="174" y="394" text-anchor="middle" class="score">${escapeXml(score)}</text>
-    <text x="174" y="421" text-anchor="middle" class="score-caption">CHEER POINTS</text>
-    <text x="325" y="331" class="confidence">${escapeXml(confidenceLevel)} CONFIDENCE</text>
-    <text x="811" y="331" text-anchor="end" class="confidence-percent">${escapeXml(confidencePercent)}</text>
-    <rect x="325" y="340" width="486" height="5" rx="2.5" fill="#E9DFC9"/>
-    <rect x="325" y="340" width="${confidenceValue}" height="5" rx="2.5" fill="#D6A84D"/>
-    <text x="325" y="358" class="section-label">WALLET ACTIVITY IN THIS SAMPLE</text>
+    <circle cx="155" cy="321" r="75" fill="#FFF9EC" stroke="#D6A84D" stroke-width="11"/>
+    <circle cx="155" cy="321" r="75" fill="none" stroke="#123B2C" stroke-width="8" stroke-dasharray="${scoreArc} 471.2" stroke-linecap="round" transform="rotate(-90 155 321)"/>
+    <circle cx="155" cy="321" r="61" fill="none" stroke="#D6A84D" stroke-opacity=".28" stroke-width="1.5"/>
+    <text x="155" y="326" text-anchor="middle" class="score">${escapeXml(score)}</text>
+    <text x="155" y="362" text-anchor="middle" class="score-caption">CHEER SCORE</text>
+    <text x="270" y="299" class="confidence">${escapeXml(confidenceLevel)} CONFIDENCE</text>
+    <text x="790" y="299" text-anchor="end" class="confidence-percent">${escapeXml(confidencePercent)}</text>
+    <rect x="270" y="310" width="520" height="5" rx="2.5" fill="#E9DFC9"/>
+    <rect x="270" y="310" width="${confidenceValue}" height="5" rx="2.5" fill="#D6A84D"/>
+    <text x="270" y="361" class="section-label">SCORE BREAKDOWN</text>
+    <text x="270" y="380" class="score-breakdown">${escapeXml(scoreBreakdownText)}</text>
+    <text x="76" y="426" class="section-label">ON-CHAIN ACTIVITY</text>
+    <text x="1124" y="426" text-anchor="end" class="sample-label">RECENT SAMPLE  ${escapeXml(sampleSize)}${escapeXml(sampleCoverage)}</text>
     ${activityItems}
-    <text x="325" y="427" class="wallet-label">WALLET</text>
-    <text x="384" y="427" class="wallet-value">${escapeXml(result.wallet)}</text>
-    <text x="325" y="450" class="transfer-note">Transfers are shown for context. They never reduce the score.</text>
-    <text x="76" y="495" class="section-label">CHEER SCORE BREAKDOWN</text>
-    ${scoreTiles || '<text x="76" y="536" class="missing-note">Score breakdown unavailable for this result.</text>'}
-    <text x="638" y="519" class="coverage-label">RECENT SAMPLE</text>
-    <text x="638" y="541" class="coverage-value">${escapeXml(displayValue(metrics.analyzedTransactions))} / ${escapeXml(displayValue(coverage.sampleLimit ?? result.sampleLimit))} TRANSACTIONS</text>
-    <text x="638" y="560" class="coverage-note">${escapeXml(sampleCoverageLabel)} - recent sample only</text>
-    <path d="M58 574H1142" stroke="#123B2C" stroke-opacity=".16"/>
-    <text x="600" y="592" text-anchor="middle" class="website">${url}</text>
+    <rect x="76" y="531" width="1048" height="43" rx="8" fill="#F8EBD5" stroke="#D6A84D" stroke-opacity=".55"/>
+    <text x="94" y="557" class="explanation-label">WHY THIS VERDICT</text>
+    ${reasonSvg}
+    <path d="M58 578H1142" stroke="#123B2C" stroke-opacity=".16"/>
+    <text x="76" y="591" class="footer-wallet">WALLET  ${escapeXml(shortenWallet(result.wallet))}</text>
+    <text x="600" y="591" text-anchor="middle" class="website">${url.replace(/^https?:\/\//, '')}</text>
+    <text x="1124" y="591" text-anchor="end" class="footer-disclaimer">ENTERTAINMENT ONLY - NOT FINANCIAL OR SECURITY ADVICE</text>
     <style>
       text {font-family:Arial,Helvetica,sans-serif;fill:#202522}
       .brand {font-size:21px;font-weight:800;letter-spacing:3.2px;fill:#123B2C}
       .tagline {font-size:9px;font-weight:700;letter-spacing:1.35px;fill:#A52A32}
       .personality-title {font-family:Georgia,'Times New Roman',serif;font-size:${titleFontSize}px;font-weight:700;fill:#123B2C}
       .subtitle {font-size:17px;font-weight:700;letter-spacing:.4px;fill:#A52A32}
-      .reason {font-size:13px;fill:#4B514D}
-      .rudy-label {font-size:12px;font-weight:800;letter-spacing:3px;fill:#123B2C}
+      .reason {font-size:12px;font-weight:600;fill:#4B514D}
+      .score-breakdown {font-size:10px;font-weight:700;fill:#123B2C}
       .score {font-size:72px;font-weight:800;fill:#123B2C}
-      .score-caption {font-size:11px;font-weight:800;letter-spacing:1.7px;fill:#A52A32}
+      .score-caption {font-size:10px;font-weight:800;letter-spacing:1.1px;fill:#A52A32}
       .confidence,.confidence-percent {font-size:12px;font-weight:800;letter-spacing:1px;fill:#123B2C}
       .confidence-percent {fill:#A52A32}
-      .section-label,.coverage-label {font-size:9px;font-weight:800;letter-spacing:1.45px;fill:#69736C}
-      .activity-label {font-size:8px;font-weight:800;letter-spacing:.9px;fill:#69736C}
-      .activity-value {font-size:17px;font-weight:800;fill:#123B2C}
-      .wallet-label {font-size:8px;font-weight:800;letter-spacing:1px;fill:#69736C}
-      .wallet-value {font-size:11px;font-weight:700;fill:#123B2C}
-      .transfer-note {font-size:10px;font-weight:700;fill:#A52A32}
-      .tile-label {font-size:8px;font-weight:800;letter-spacing:.8px;fill:#69736C}
-      .tile-value {font-size:16px;font-weight:800;fill:#123B2C}
-      .coverage-value {font-size:14px;font-weight:800;letter-spacing:.5px;fill:#123B2C}
-      .coverage-note,.missing-note {font-size:9px;fill:#69736C}
+      .section-label,.sample-label {font-size:9px;font-weight:800;letter-spacing:1.45px;fill:#69736C}
+      .activity-label {font-size:9px;font-weight:800;letter-spacing:1.1px;fill:#69736C}
+      .activity-value {font-size:30px;font-weight:800;fill:#123B2C}
+      .activity-detail {font-size:9px;font-weight:700;letter-spacing:.25px;fill:#69736C}
+      .explanation-label {font-size:9px;font-weight:800;letter-spacing:1px;fill:#A52A32}
+      .footer-wallet {font-size:10px;font-weight:700;fill:#123B2C}
+      .footer-disclaimer {font-size:9px;font-weight:700;letter-spacing:.25px;fill:#69736C}
       .website {font-size:12px;font-weight:800;letter-spacing:1px;fill:#123B2C}
     </style>
   </svg>`
