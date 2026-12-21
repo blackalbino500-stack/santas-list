@@ -107,8 +107,8 @@ test('fetches a real Helius address history and returns derived metrics without 
   assert.equal(data.wallet, 'So111...11112')
   assert.equal(JSON.stringify(data).includes(VALID_ADDRESS), false)
   assert.equal(data.metrics.analyzedTransactions, 2)
-  assert.equal(data.score, 70)
-  assert.equal(data.personality.name, 'The All-Season Elf')
+  assert.equal(data.score, 64)
+  assert.equal(data.personality.name, 'The Digital Collector')
 })
 
 test('handles empty Helius history as unknown rather than a zero score', async () => {
@@ -119,7 +119,7 @@ test('handles empty Helius history as unknown rather than a zero score', async (
 
   assert.equal(response.status, 200)
   assert.equal(response.json().score, null)
-  assert.equal(response.json().personality.name, 'No Footprints Yet')
+  assert.equal(response.json().personality.name, 'The Christmas Ghost')
 })
 
 test('surfaces provider rate limits without leaking provider details', async () => {

@@ -1,13 +1,54 @@
-const TYPE_UNKNOWN_VALUES = new Set(['', 'UNKNOWN', 'UNCLASSIFIED'])
+const UNKNOWN_TYPES = new Set(['', 'UNKNOWN', 'UNCLASSIFIED', 'OTHER'])
+const SAMPLE_LIMIT = 100
+const CONFIDENCE_SAMPLE_SIZE = 20
 
-function isKnownType(type) {
-  return typeof type === 'string' && !TYPE_UNKNOWN_VALUES.has(type.trim().toUpperCase())
+function normalizedType(transaction) {
+  return typeof transaction?.type === 'string' ? transaction.type.trim().toUpperCase() : ''
+}
+
+function isClassified(transaction) {
+  return !UNKNOWN_TYPES.has(normalizedType(transaction))
 }
 
 function countWhere(transactions, predicate) {
-  return transactions.filter((transaction) => predicate(
-    typeof transaction?.type === 'string' ? transaction.type.trim().toUpperCase() : '',
-  )).length
+  return transactions.filter((transaction) => predicate(normalizedType(transaction))).length
+}
+
+function getConfidence(classifiedTransactions, analyzedTransactions) {
+  if (classifiedTransactions === 0) {
+    return {
+      level: 'limited',
+      percent: 0,
+      reason: 'No transactions with a recognized type were returned.',
+    }
+  }
+
+  const classificationRate = analyzedTransactions === 0
+    ? 0
+    : classifiedTransactions / analyzedTransactions
+  const percent = Math.round(
+    Math.min(classifiedTransactions / CONFIDENCE_SAMPLE_SIZE, 1) * classificationRate * 100,
+  )
+
+  if (classifiedTransactions >= 15 && classificationRate >= 0.75) {
+    return {
+      level: 'high',
+      percent,
+      reason: `${classifiedTransactions} typed transactions; ${Math.round(classificationRate * 100)}% of the sample had a recognized type.`,
+    }
+  }
+  if (classifiedTransactions >= 5 && classificationRate >= 0.5) {
+    return {
+      level: 'moderate',
+      percent,
+      reason: `${classifiedTransactions} typed transactions; ${Math.round(classificationRate * 100)}% of the sample had a recognized type.`,
+    }
+  }
+  return {
+    level: 'limited',
+    percent,
+    reason: `${classifiedTransactions} typed transaction${classifiedTransactions === 1 ? '' : 's'} provide limited evidence.`,
+  }
 }
 
 export function deriveMetrics(transactions) {
@@ -19,6 +60,8 @@ export function deriveMetrics(transactions) {
     .map((transaction) => transaction?.timestamp)
     .filter((timestamp) => Number.isFinite(timestamp) && timestamp > 0)
     .map((timestamp) => Math.floor(timestamp))
+  const classifiedTransactions = transactions.filter(isClassified).length
+  const unclassifiedTransactions = transactions.length - classifiedTransactions
 
   const swapTransactions = countWhere(transactions, (type) => type === 'SWAP')
   const nftTransactions = countWhere(transactions, (type) => type.includes('NFT'))
@@ -29,12 +72,17 @@ export function deriveMetrics(transactions) {
     ...(nftTransactions > 0 ? ['nft'] : []),
     ...(stakingTransactions > 0 ? ['staking'] : []),
   ]
+  const classificationPercent = transactions.length === 0
+    ? null
+    : Math.round((classifiedTransactions / transactions.length) * 100)
 
   return {
     analyzedTransactions: transactions.length,
-    classifiedTransactions: transactions.filter((transaction) => isKnownType(transaction?.type)).length,
-    unclassifiedTransactions: transactions.length
-      - transactions.filter((transaction) => isKnownType(transaction?.type)).length,
+    classifiedTransactions,
+    unclassifiedTransactions,
+    classificationPercent,
+    sampleLimit: SAMPLE_LIMIT,
+    sampleCapacityPercent: Math.round((Math.min(transactions.length, SAMPLE_LIMIT) / SAMPLE_LIMIT) * 100),
     swapTransactions,
     nftTransactions,
     stakingTransactions,
@@ -46,85 +94,150 @@ export function deriveMetrics(transactions) {
 }
 
 export function scoreWallet(metrics) {
-  if (metrics.analyzedTransactions === 0 || metrics.observedCategories.length === 0) {
-    return null
-  }
+  if (metrics.classifiedTransactions === 0) return null
 
-  return Math.min(80, 50 + metrics.observedCategories.length * 10)
+  const components = {
+    neutralStartingPoints: 50,
+    swapActivity: Math.min(metrics.swapTransactions, 5) * 4,
+    nftActivity: Math.min(metrics.nftTransactions, 3) * 5,
+    stakingActivity: Math.min(metrics.stakingTransactions, 3) * 5,
+    categoryVariety: Math.max(0, metrics.observedCategories.length - 1) * 5,
+  }
+  const score = Math.min(
+    100,
+    Object.values(components).reduce((total, points) => total + points, 0),
+  )
+
+  return {
+    value: score,
+    components,
+    explanation: '50 neutral starting points; +4 per swap (first 5), +5 per NFT-tagged transaction (first 3), +5 per stake-tagged transaction (first 3), and +5 for each observed category beyond the first. Capped at 100. No points are removed for transfers, low balances, or activity frequency.',
+  }
 }
 
 export function buildPersonality(metrics) {
   if (metrics.analyzedTransactions === 0) {
     return {
-      name: 'No Footprints Yet',
-      label: 'No recent transactions found in the analyzed sample',
-      verdict: 'No list verdict yet',
-      traits: ['No transaction history was returned for this wallet'],
+      id: 'christmas-ghost',
+      name: 'The Christmas Ghost',
+      label: 'No transactions appeared in this recent sample',
+      verdict: 'A quiet visit from the North Pole',
+      reason: 'Helius returned no transactions in the latest sample of up to 100. This does not establish that the wallet has never been active.',
+      traits: ['No transactions in the returned sample', 'Older wallet history was not checked'],
     }
   }
 
-  const categoryCounts = [
-    { key: 'swap', count: metrics.swapTransactions },
-    { key: 'nft', count: metrics.nftTransactions },
-    { key: 'staking', count: metrics.stakingTransactions },
-  ]
-  const observed = categoryCounts.filter(({ count }) => count > 0)
-
-  if (observed.length === 0) {
+  if (metrics.classifiedTransactions === 0) {
     return {
+      id: 'unknown-visitor',
       name: 'The Mystery Visitor',
-      label: 'Activity observed, but no supported personality signals found',
-      verdict: 'Santa needs more clues',
-      traits: [
-        `${metrics.analyzedTransactions} transaction${metrics.analyzedTransactions === 1 ? '' : 's'} analyzed`,
-        `${metrics.unclassifiedTransactions} transaction${metrics.unclassifiedTransactions === 1 ? '' : 's'} with unclassified type`,
-      ],
+      label: 'Transaction types could not be classified',
+      verdict: 'Santa needs clearer clues',
+      reason: `Helius returned ${metrics.analyzedTransactions} transaction${metrics.analyzedTransactions === 1 ? '' : 's'}, but none had a recognized type.`,
+      traits: [`${metrics.unclassifiedTransactions} unclassified transaction${metrics.unclassifiedTransactions === 1 ? '' : 's'}`],
     }
   }
 
-  if (observed.length > 1) {
+  const { swapTransactions: swaps, nftTransactions: nfts, stakingTransactions: stakes } = metrics
+  const observed = [
+    { key: 'swap', count: swaps, label: 'swap-tagged' },
+    { key: 'nft', count: nfts, label: 'NFT-tagged' },
+    { key: 'staking', count: stakes, label: 'stake-tagged' },
+  ].filter(({ count }) => count > 0)
+  const activityTraits = observed.map(({ count, label }) =>
+    `${count} ${label} transaction${count === 1 ? '' : 's'} observed`,
+  )
+  const otherRecognizedCount = metrics.classifiedTransactions - swaps - nfts - stakes
+  if (otherRecognizedCount > 0) {
+    activityTraits.push(`${otherRecognizedCount} other recognized transaction${otherRecognizedCount === 1 ? '' : 's'}`)
+  }
+
+  if (swaps >= 5 && swaps >= nfts && swaps >= stakes) {
     return {
-      name: 'The All-Season Elf',
-      label: 'More than one activity category appeared in the sample',
-      verdict: 'A little bit of everything',
-      traits: observed.map(({ key, count }) => {
-        const category = key === 'nft' ? 'NFT' : key
-        return `${count} ${category} transaction${count === 1 ? '' : 's'} observed`
-      }),
+      id: 'meme-reindeer',
+      name: 'The Meme Reindeer',
+      label: 'A swap-happy sleigh pilot',
+      verdict: 'The market sleigh is on the move',
+      reason: `${swaps} swap-tagged transactions were observed, the leading supported activity in this sample. Token identities are not assessed, so this does not claim meme-token activity.`,
+      traits: activityTraits,
     }
   }
 
-  const [primary] = observed
-  const descriptions = {
-    swap: {
-      name: 'The Sleigh Swap Navigator',
-      label: 'Swap-tagged transactions appeared in the sample',
-      verdict: 'A merry market explorer',
-    },
-    nft: {
-      name: 'The Ornament Archivist',
-      label: 'NFT-tagged transactions appeared in the sample',
-      verdict: 'Curating a little on-chain cheer',
-    },
-    staking: {
-      name: 'The Snowbank Steward',
-      label: 'Stake-tagged transactions appeared in the sample',
-      verdict: 'Keeping a steady winter watch',
-    },
+  if (stakes > 0 && stakes >= swaps && stakes >= nfts) {
+    return {
+      id: 'chain-scholar',
+      name: 'The Chain Scholar',
+      label: 'Stake-tagged activity spotted',
+      verdict: 'A thoughtful student of the chain',
+      reason: `${stakes} stake-tagged transaction${stakes === 1 ? '' : 's'} were observed${stakes > 1 ? ', the leading activity category' : ''}.`,
+      traits: activityTraits,
+    }
   }
-  const personality = descriptions[primary.key]
+
+  if (nfts > 0 && nfts >= swaps) {
+    return {
+      id: 'digital-collector',
+      name: 'The Digital Collector',
+      label: 'NFT-tagged activity spotted',
+      verdict: 'A keeper of on-chain keepsakes',
+      reason: `${nfts} NFT-tagged transaction${nfts === 1 ? '' : 's'} were observed${nfts > swaps ? ', the leading activity category' : ''}.`,
+      traits: activityTraits,
+    }
+  }
+
+  if (swaps > 0) {
+    return {
+      id: 'sleigh-swap-navigator',
+      name: 'The Sleigh Swap Navigator',
+      label: 'Swap-tagged activity spotted',
+      verdict: 'A merry market explorer',
+      reason: `${swaps} swap-tagged transaction${swaps === 1 ? '' : 's'} were observed${swaps > nfts && swaps > stakes ? ', the leading activity category' : ''}. Swaps are treated as neutral activity, not bad behaviour.`,
+      traits: activityTraits,
+    }
+  }
+
+  if (metrics.classifiedTransactions < 3) {
+    return {
+      id: 'unknown-visitor',
+      name: 'The Mystery Visitor',
+      label: 'A few clues, but not enough for a strong persona',
+      verdict: 'Rudy would like a little more context',
+      reason: `${metrics.classifiedTransactions} recognized transaction${metrics.classifiedTransactions === 1 ? '' : 's'} appeared without a supported swap, NFT, or staking signal. This small sample is not enough to suggest a wallet personality.`,
+      traits: [`${metrics.classifiedTransactions} recognized transaction${metrics.classifiedTransactions === 1 ? '' : 's'}`, 'No supported activity category identified'],
+    }
+  }
 
   return {
-    ...personality,
-    traits: [`${primary.count} ${primary.key === 'nft' ? 'NFT' : primary.key} transaction${primary.count === 1 ? '' : 's'} observed`],
+    id: 'silent-hodler',
+    name: 'The Silent HODLer',
+    label: 'A quiet on-chain footprint in this sample',
+    verdict: 'Keeping a low profile this season',
+    reason: `${metrics.classifiedTransactions} transactions had recognized types, with no swap-, NFT-, or stake-tagged activity in this sample. This does not prove that assets were held or reveal balance changes.`,
+    traits: [
+      `${metrics.classifiedTransactions} recognized transaction${metrics.classifiedTransactions === 1 ? '' : 's'}`,
+      'No swaps, NFT activity, or staking observed in this sample',
+    ],
   }
 }
 
 export function analyzeTransactions(transactions) {
   const metrics = deriveMetrics(transactions)
+  const score = scoreWallet(metrics)
   return {
     metrics,
-    score: scoreWallet(metrics),
+    score: score?.value ?? null,
+    scoreBreakdown: score?.components ?? null,
+    scoreExplanation: score?.explanation ?? 'A score is unavailable because no transaction with a recognized type was returned.',
     personality: buildPersonality(metrics),
+    confidence: getConfidence(metrics.classifiedTransactions, metrics.analyzedTransactions),
+    dataCoverage: {
+      analyzedTransactions: metrics.analyzedTransactions,
+      sampleLimit: metrics.sampleLimit,
+      sampleCapacityPercent: metrics.sampleCapacityPercent,
+      classifiedTransactions: metrics.classifiedTransactions,
+      unclassifiedTransactions: metrics.unclassifiedTransactions,
+      classificationPercent: metrics.classificationPercent,
+      note: `At most the latest ${SAMPLE_LIMIT} transactions are sampled. Sample capacity is not lifetime-history coverage.`,
+    },
   }
 }

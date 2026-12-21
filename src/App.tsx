@@ -1,30 +1,8 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useState } from 'react'
+import type { CSSProperties, FormEvent } from 'react'
 import './App.css'
-
-type WalletAnalysis = {
-  wallet: string
-  sampleLimit: number
-  score: number | null
-  personality: {
-    name: string
-    label: string
-    verdict: string
-    traits: string[]
-  }
-  metrics: {
-    analyzedTransactions: number
-    classifiedTransactions: number
-    unclassifiedTransactions: number
-    swapTransactions: number
-    nftTransactions: number
-    stakingTransactions: number
-    transferTransactions: number
-    observedCategories: string[]
-    oldestObservedAt: number | null
-    newestObservedAt: number | null
-  }
-}
+import type { WalletAnalysis } from './wallet-types'
+import { downloadVerdict, shareVerdict } from './verdict-card.mjs'
 
 type ApiError = {
   error?: {
@@ -49,89 +27,63 @@ function ChevronIcon() {
   )
 }
 
+function RudyMascot({ personalityId }: { personalityId: string }) {
+  const mood = personalityId === 'christmas-ghost' ? 'sleepy' : personalityId === 'chain-scholar' ? 'curious' : 'happy'
+  const reaction = mood === 'sleepy'
+    ? 'Rudy is peacefully snoozing beside this quiet sample.'
+    : mood === 'curious'
+      ? 'Rudy is studying these on-chain clues.'
+      : 'Rudy is celebrating this wallet personality.'
+
+  return (
+    <div className={`rudy rudy-${mood}`} role="img" aria-label={reaction}>
+      <svg viewBox="0 0 180 190" aria-hidden="true">
+        <path className="rudy-antlers" d="M56 46C34 28 37 15 42 8m-7 12L22 15m15 17-17 1m104 13c22-18 19-31 14-38m7 12 13-7m-15 19 17 1" />
+        <path className="rudy-ear" d="M47 58C25 35 13 47 24 68l24 17m85-27c22-23 34-11 23 10l-24 17" />
+        <ellipse className="rudy-head" cx="90" cy="93" rx="59" ry="64" />
+        <ellipse className="rudy-muzzle" cx="90" cy="119" rx="37" ry="25" />
+        <ellipse className="rudy-eye" cx="69" cy="86" rx="5" ry="7" />
+        <ellipse className="rudy-eye" cx="111" cy="86" rx="5" ry="7" />
+        <circle className="rudy-nose" cx="90" cy="105" r="11" />
+        <path className="rudy-scarf" d="M38 143q52 26 104 0l-10 23q-42 21-84 0z" />
+        <path className="rudy-scarf-tag" d="m105 151 19 2-4 23-19-7z" />
+      </svg>
+      <span>RUDY</span>
+    </div>
+  )
+}
+
+function ScoreRing({ score }: { score: number | null }) {
+  const [displayedScore, setDisplayedScore] = useState(score ?? 0)
+
+  useEffect(() => {
+    if (score === null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    let frame = 0
+    const startedAt = performance.now()
+    const duration = 1100
+    const animate = (now: number) => {
+      const progress = Math.min((now - startedAt) / duration, 1)
+      const eased = 1 - (1 - progress) ** 4
+      setDisplayedScore(Math.round(score * eased))
+      if (progress < 1) frame = requestAnimationFrame(animate)
+    }
+    frame = requestAnimationFrame(animate)
+    return () => cancelAnimationFrame(frame)
+  }, [score])
+
+  const scoreStyle = { '--score-angle': `${displayedScore * 3.6}deg` } as CSSProperties
+  return (
+    <div className="score-ring" style={scoreStyle} aria-label={score === null ? 'Score unknown' : `Cheer score ${displayedScore} out of 100`}>
+      <span className="score-number">{score === null ? '—' : displayedScore}</span>
+      <span className="score-caption">CHEER SCORE</span>
+    </div>
+  )
+}
+
 function formatDate(timestamp: number | null) {
   if (timestamp === null) return 'Unknown'
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(timestamp * 1000)
-}
-
-function escapeXml(value: string) {
-  return value.replace(/[<>&'"]/g, (character) => ({
-    '<': '&lt;',
-    '>': '&gt;',
-    '&': '&amp;',
-    "'": '&apos;',
-    '"': '&quot;',
-  })[character] ?? character)
-}
-
-function createVerdictSvg(result: WalletAnalysis) {
-  const score = result.score === null ? 'UNSCORED' : `${result.score} CHEER POINTS`
-  const metrics = [
-    `${result.metrics.analyzedTransactions} transactions analyzed`,
-    `${result.metrics.swapTransactions} swap-tagged`,
-    `${result.metrics.nftTransactions} NFT-tagged`,
-    `${result.metrics.stakingTransactions} stake-tagged`,
-  ]
-  const traits = result.personality.traits
-  const lines = [...traits, ...metrics]
-  const detailLines = lines.map((line, index) =>
-    `<text x="600" y="${380 + index * 25}" text-anchor="middle" class="detail">${escapeXml(line)}</text>`,
-  ).join('')
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
-    <rect width="1200" height="630" fill="#f4f0e6"/>
-    <rect x="30" y="30" width="1140" height="570" rx="8" fill="#fbf8ef" stroke="#17372e" stroke-width="2"/>
-    <rect x="45" y="45" width="1110" height="540" rx="4" fill="none" stroke="#17372e" stroke-opacity=".22"/>
-    <text x="600" y="100" text-anchor="middle" class="brand">✳ SANTA’S LIST · NORTH POLE ARCHIVES</text>
-    <line x1="180" y1="126" x2="1020" y2="126" stroke="#17372e" stroke-opacity=".25"/>
-    <text x="600" y="178" text-anchor="middle" class="verdict">${escapeXml(result.personality.verdict.toUpperCase())}</text>
-    <text x="600" y="238" text-anchor="middle" class="title">${escapeXml(result.personality.name)}</text>
-    <text x="600" y="278" text-anchor="middle" class="label">${escapeXml(result.personality.label)}</text>
-    <text x="600" y="324" text-anchor="middle" class="score">${score}</text>
-    <text x="600" y="350" text-anchor="middle" class="foot">${result.score === null ? 'Insufficient supported signals for a score' : 'Neutral 50 + 10 per observed category · transfers never subtract'}</text>
-    ${detailLines}
-    <text x="600" y="568" text-anchor="middle" class="foot">Recent Helius transaction sample · Entertainment only, not financial or security advice</text>
-    <text x="600" y="588" text-anchor="middle" class="foot">${escapeXml(result.wallet)}</text>
-    <style>
-      .brand,.label,.score,.detail,.foot,.verdict {font-family:Arial,sans-serif;fill:#17372e}
-      .brand,.label,.score,.foot {font-weight:700;letter-spacing:2px}
-      .brand,.label,.foot {font-size:15px}
-      .verdict {font:700 19px Arial,sans-serif;letter-spacing:4px;fill:#b93231}
-      .title {font:700 45px Georgia,serif;fill:#17372e}
-      .score {font-size:18px;fill:#b93231}
-      .detail {font-size:18px}
-      .foot {font-size:12px;fill:#718078}
-    </style>
-  </svg>`
-}
-
-function getFileName(wallet: string) {
-  return `santas-list-${wallet.replace(/[^a-zA-Z0-9-]/g, '')}.svg`
-}
-
-function downloadVerdict(result: WalletAnalysis) {
-  const blob = new Blob([createVerdictSvg(result)], { type: 'image/svg+xml;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = url
-  anchor.download = getFileName(result.wallet)
-  anchor.click()
-  URL.revokeObjectURL(url)
-}
-
-async function shareVerdict(result: WalletAnalysis) {
-  const file = new File([createVerdictSvg(result)], getFileName(result.wallet), { type: 'image/svg+xml' })
-  const text = `${result.personality.verdict}: ${result.personality.name} — ${result.wallet}. Entertainment only, not financial or security advice.`
-  if (navigator.share && navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: 'Santa’s List verdict', text })
-    return 'Verdict card shared.'
-  }
-  if (navigator.share) {
-    await navigator.share({ title: 'Santa’s List verdict', text })
-    return 'Verdict shared.'
-  }
-  await navigator.clipboard.writeText(text)
-  return 'Verdict summary copied. Download the card to share the artwork.'
 }
 
 export default function App() {
@@ -176,12 +128,24 @@ export default function App() {
       setShareMessage(await shareVerdict(result))
     } catch (caught) {
       if (caught instanceof Error && caught.name === 'AbortError') return
-      setShareMessage(caught instanceof Error ? 'Sharing is unavailable in this browser. Download the card instead.' : 'Sharing is unavailable. Download the card instead.')
+      setShareMessage(caught instanceof Error ? 'Sharing is unavailable in this browser. Download the PNG card instead.' : 'Sharing is unavailable. Download the PNG card instead.')
+    }
+  }
+
+  async function downloadResult() {
+    if (!result) return
+    setShareMessage('')
+    try {
+      await downloadVerdict(result)
+      setShareMessage('Your PNG verdict card is ready.')
+    } catch {
+      setShareMessage('Could not render the card in this browser. Try the share button instead.')
     }
   }
 
   return (
     <main className="page">
+      <div className="snowfall" aria-hidden="true" />
       <header className="header">
         <a className="brand" href="#" aria-label="Santa's List home">
           <span className="brand-mark"><Snowflake /></span>
@@ -219,7 +183,7 @@ export default function App() {
           <p className="disclaimer">For entertainment only. Not a financial or security assessment. We never ask for keys or seed phrases.</p>
         </div>
 
-        <div className="hero-art" aria-label="North Pole archive card">
+        <div className={`hero-art ${result ? 'has-result' : ''}`} aria-label="North Pole archive card">
           <Snowflake className="corner-snowflake top-left" />
           <Snowflake className="corner-snowflake bottom-right" />
 
@@ -228,41 +192,63 @@ export default function App() {
               <span className="loader" />
               <strong>CONSULTING THE LEDGER</strong>
               <span>Fetching the latest transaction sample...</span>
+              <div className="loading-sparkles" aria-hidden="true">✦　✧　✦</div>
             </div>
           ) : result ? (
-            <div className="result-card" aria-live="polite">
-              <div className="result-head">
-                <span>OFFICIAL VERDICT</span>
-                <span>HELIUS · RECENT SAMPLE</span>
+            <div className="result-card" key={result.wallet}>
+              <div className="gift-reveal" aria-hidden="true">
+                <span className="gift-lid" />
+                <span className="gift-box"><i /></span>
               </div>
-              <div className={`stamp small ${result.score === null ? 'unknown' : ''}`}>
-                <span>SANTA’S LIST</span>
-                <strong>{result.score === null ? 'UNKNOWN' : result.score >= 70 ? 'NICE' : 'IN REVIEW'}</strong>
-                <span>{result.score === null ? 'NOT SCORED' : `${result.score} CHEER POINTS`}</span>
+              <div className="result-content" aria-live="polite">
+                <div className="result-head">
+                  <span>OFFICIAL VERDICT</span>
+                  <span>HELIUS · RECENT SAMPLE</span>
+                </div>
+                <div className="result-topline">
+                  <ScoreRing score={result.score} />
+                  <div className="result-personality">
+                    <p className="wallet-id">{result.wallet}</p>
+                    <h2>{result.personality.name}</h2>
+                    <p className="personality-label">{result.personality.label}</p>
+                    <p className="personality-verdict">{result.personality.verdict}</p>
+                  </div>
+                  <RudyMascot personalityId={result.personality.id} />
+                </div>
+                <p className="personality-reason">{result.personality.reason}</p>
+                <p className="score-explanation">{result.scoreExplanation}</p>
+                {result.scoreBreakdown && (
+                  <p className="score-breakdown">
+                    Score: base +{result.scoreBreakdown.neutralStartingPoints} · swaps +{result.scoreBreakdown.swapActivity} · NFT +{result.scoreBreakdown.nftActivity} · staking +{result.scoreBreakdown.stakingActivity} · variety +{result.scoreBreakdown.categoryVariety}
+                  </p>
+                )}
+                <div className="traits">
+                  {result.personality.traits.map((trait) => <span key={trait}>{trait}</span>)}
+                </div>
+                <div className="result-metrics">
+                  <span>{result.metrics.analyzedTransactions} of up to {result.sampleLimit} recent transactions · {result.metrics.classifiedTransactions} typed</span>
+                  <span>Swap {result.metrics.swapTransactions} · NFT {result.metrics.nftTransactions} · Stake {result.metrics.stakingTransactions} · Transfer {result.metrics.transferTransactions}</span>
+                  <span>Observed dates: {formatDate(result.metrics.oldestObservedAt)} – {formatDate(result.metrics.newestObservedAt)}</span>
+                </div>
+                <div className="coverage-block">
+                  <div className="coverage-label">
+                    <span>{result.confidence.level.toUpperCase()} CONFIDENCE</span>
+                    <strong>{result.confidence.percent}%</strong>
+                  </div>
+                  <div className="coverage-track" role="meter" aria-label="Personality confidence" aria-valuemin={0} aria-valuemax={100} aria-valuenow={result.confidence.percent}>
+                    <span style={{ width: `${result.confidence.percent}%` }} />
+                  </div>
+                  <p>{result.confidence.reason} Sample capacity {result.dataCoverage.sampleCapacityPercent}% of 100; this is not lifetime-history coverage.</p>
+                </div>
+                <div className="result-actions">
+                  <button type="button" onClick={() => void downloadResult()}>Download PNG card</button>
+                  <button type="button" onClick={() => void shareResult()}>Share verdict</button>
+                </div>
+                <button type="button" className="again-button" onClick={() => { setResult(null); setError(''); setShareMessage('') }}>
+                  Check another wallet
+                </button>
+                {shareMessage && <p className="share-message" role="status">{shareMessage}</p>}
               </div>
-              <p className="score-explanation">
-                {result.score === null
-                  ? 'Not enough supported activity signals to score.'
-                  : 'Neutral 50 + 10 per observed category · transfers never subtract'}
-              </p>
-              <p className="wallet-id">{result.wallet}</p>
-              <h2>{result.personality.name}</h2>
-              <p className="personality-label">{result.personality.label}</p>
-              <div className="traits">
-                {result.personality.traits.map((trait) => <span key={trait}>{trait}</span>)}
-              </div>
-              <div className="result-metrics">
-                <span>{result.metrics.analyzedTransactions} of up to {result.sampleLimit} recent transactions</span>
-                <span>Observed dates: {formatDate(result.metrics.oldestObservedAt)} – {formatDate(result.metrics.newestObservedAt)}</span>
-              </div>
-              <div className="result-actions">
-                <button type="button" onClick={() => downloadVerdict(result)}>Download card</button>
-                <button type="button" onClick={() => void shareResult()}>Share verdict</button>
-              </div>
-              <button type="button" className="again-button" onClick={() => { setResult(null); setError(''); setShareMessage('') }}>
-                Check another wallet
-              </button>
-              {shareMessage && <p className="share-message" role="status">{shareMessage}</p>}
             </div>
           ) : (
             <div className="archive-card">

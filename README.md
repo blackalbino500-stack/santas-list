@@ -2,7 +2,11 @@
 
 A playful Solana wallet personality checker. Santa's List requests up to the 100 most recent enhanced transactions for a public Solana address from Helius and builds an explainable personality summary from the returned transaction types. It does not read wallet balances, request private keys or seed phrases, or store wallet addresses.
 
-The cheer score is a light-hearted activity-variety score: a neutral 50-point starting score plus 10 points for each observed category among swaps, NFT-tagged transactions, and staking-tagged transactions, capped at 80. It never subtracts points for transfers, transaction frequency, or low balances. If there are no transactions or no supported activity signals, the score remains unknown. The sample is limited to the latest 100 transactions and is not a full wallet history.
+The cheer score is a light-hearted evidence score from 0–100. A wallet with at least one recognized transaction starts at 50 neutral points. It can earn +4 per swap-tagged transaction (first five), +5 per NFT-tagged transaction (first three), +5 per stake-tagged transaction (first three), and +5 for each observed activity category beyond the first; the total is capped at 100. Every result includes the exact point breakdown. Transfers, low balances, and activity frequency never subtract points. If Helius returns no transactions or no recognized transaction types, the score remains unknown.
+
+Personality assignments use only Helius transaction types in the latest sample of up to 100 transactions. “The Meme Reindeer” means swap-heavy activity; token identity is not assessed, so it does not claim that a wallet used meme coins. “The Silent HODLer” is a playful label for a sample with recognized transactions but no observed swaps, NFT-tagged activity, or staking; it does not prove that the wallet held assets. An empty sample (“The Christmas Ghost”) does not mean the wallet has never been active. Confidence reflects the amount and classification quality of returned sample data, while sample capacity is explicitly not lifetime-history coverage.
+
+The result card is rasterized to PNG for downloads and image sharing, with text/clipboard fallbacks where native image sharing is unavailable. Snowfall, gift reveal, Rudy reactions, and score animation respect `prefers-reduced-motion`.
 
 All results are for entertainment only, not financial or security advice.
 

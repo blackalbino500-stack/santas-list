@@ -1,0 +1,161 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  createVerdictSvg,
+  downloadVerdict,
+  getVerdictFileName,
+  renderVerdictPng,
+  shareVerdict,
+} from './verdict-card.mjs'
+
+const result = {
+  wallet: 'So111...11112',
+  score: 74,
+  scoreBreakdown: {
+    neutralStartingPoints: 50,
+    swapActivity: 4,
+    nftActivity: 10,
+    stakingActivity: 0,
+    categoryVariety: 10,
+  },
+  scoreExplanation: 'Explainable evidence score',
+  personality: {
+    id: 'digital-collector',
+    name: 'The Digital Collector',
+    label: 'NFT activity spotted',
+    verdict: 'A keeper of on-chain keepsakes',
+    reason: 'Two NFT-tagged transactions appeared.',
+    traits: ['2 NFT-tagged transactions observed'],
+  },
+  confidence: { level: 'moderate', percent: 63, reason: 'Limited recent sample.' },
+  metrics: {
+    analyzedTransactions: 5,
+    swapTransactions: 1,
+    nftTransactions: 2,
+    stakingTransactions: 0,
+    transferTransactions: 2,
+  },
+}
+
+test('generates branded card content with score, rationale, activity, Rudy, and website URL', () => {
+  const svg = createVerdictSvg(result, 'https://santas-list.example')
+
+  assert.match(svg, /SANTA’S LIST/)
+  assert.match(svg, /The Digital Collector/)
+  assert.match(svg, /74/)
+  assert.match(svg, /Two NFT-tagged transactions appeared/)
+  assert.match(svg, /2 NFT-tagged transactions/)
+  assert.match(svg, /5 transactions in the recent sample/)
+  assert.match(svg, /RUDY|translate\(1010 235\)/)
+  assert.match(svg, /https:\/\/santas-list\.example/)
+  assert.match(svg, /image|<svg/)
+})
+
+test('escapes external and transaction-derived text before embedding it in the card', () => {
+  const dangerousResult = {
+    ...result,
+    personality: { ...result.personality, name: '<script>alert("x")</script>' },
+  }
+  const svg = createVerdictSvg(dangerousResult, 'https://example.test/?x=<x>')
+
+  assert.doesNotMatch(svg, /<script>/)
+  assert.match(svg, /&lt;script&gt;/)
+  assert.match(svg, /&lt;x&gt;/)
+})
+
+test('renders SVG artwork as a portable PNG blob and revokes temporary SVG URLs', async () => {
+  let drawnImage
+  const revoked = []
+  const fakeCanvas = {
+    width: 0,
+    height: 0,
+    getContext: () => ({ drawImage: (...args) => { drawnImage = args } }),
+    toBlob: (callback, type) => callback(new Blob(['png-bytes'], { type })),
+  }
+  const png = await renderVerdictPng(result, {
+    urlApi: {
+      createObjectURL: (blob) => {
+        assert.match(blob.type, /image\/svg\+xml/)
+        return 'blob:svg'
+      },
+      revokeObjectURL: (url) => revoked.push(url),
+    },
+    imageFactory: () => ({ src: '', decode: async () => {} }),
+    documentRef: { createElement: () => fakeCanvas },
+  })
+
+  assert.equal(png.type, 'image/png')
+  assert.equal(fakeCanvas.width, 1200)
+  assert.equal(fakeCanvas.height, 630)
+  assert.equal(drawnImage[0].src, 'blob:svg')
+  assert.deepEqual(revoked, ['blob:svg'])
+})
+
+test('downloads a PNG card with a safe filename', async () => {
+  let clicked = false
+  let revoked
+  let delayedRevoke
+  const anchor = { style: {}, click: () => { clicked = true }, remove: () => {} }
+
+  await downloadVerdict(result, {
+    pngRenderer: async () => new Blob(['png'], { type: 'image/png' }),
+    documentRef: { createElement: () => anchor },
+    urlApi: {
+      createObjectURL: (blob) => {
+        assert.equal(blob.type, 'image/png')
+        return 'blob:png'
+      },
+      revokeObjectURL: (url) => { revoked = url },
+    },
+    setTimeoutFn: (callback) => { delayedRevoke = callback },
+  })
+
+  assert.equal(anchor.download, 'santas-list-So11111112.png')
+  assert.equal(anchor.href, 'blob:png')
+  assert.equal(clicked, true)
+  delayedRevoke()
+  assert.equal(revoked, 'blob:png')
+  assert.equal(getVerdictFileName('wallet!?'), 'santas-list-wallet.png')
+})
+
+test('shares PNG files when supported and falls back to share text or clipboard', async (context) => {
+  await context.test('native image sharing', async () => {
+    let shared
+    const message = await shareVerdict(result, {
+      websiteUrl: 'https://santas-list.example',
+      navigatorRef: {
+        canShare: ({ files }) => files[0].type === 'image/png',
+        share: async (data) => { shared = data },
+      },
+      pngRenderer: async () => new Blob(['png'], { type: 'image/png' }),
+    })
+    assert.equal(message, 'Verdict card shared.')
+    assert.equal(shared.files[0].type, 'image/png')
+    assert.match(shared.text, /https:\/\/santas-list\.example/)
+  })
+
+  await context.test('text share fallback', async () => {
+    let shared
+    const message = await shareVerdict(result, {
+      navigatorRef: {
+        canShare: () => false,
+        share: async (data) => { shared = data },
+      },
+      pngRenderer: async () => { throw new Error('No canvas') },
+    })
+    assert.equal(message, 'Verdict shared.')
+    assert.equal(shared.files, undefined)
+  })
+
+  await context.test('clipboard fallback', async () => {
+    let copied = ''
+    const message = await shareVerdict(result, {
+      navigatorRef: {},
+      clipboard: { writeText: async (text) => { copied = text } },
+      websiteUrl: 'https://santas-list.example',
+    })
+    assert.match(message, /copied/)
+    assert.match(copied, /The Digital Collector/)
+    assert.match(copied, /https:\/\/santas-list\.example/)
+  })
+})
